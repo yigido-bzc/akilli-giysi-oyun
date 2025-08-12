@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Akıllı Giysi Bilgi Oyunu</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --good:#16a34a; --bad:#ef4444;
+    font-family: Inter, system-ui, Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:linear-gradient(180deg,#071024 0%, #071124 60%); color:#e6eef8; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;}
+  .app{width:100%; max-width:900px; background:rgba(10,14,20,0.8); border-radius:14px; padding:24px; box-shadow:0 10px 30px rgba(2,6,23,0.6);}
+  h1{margin:0 0 8px; font-size:22px}
+  p.lead{margin:0 0 18px; color:var(--muted)}
+  .menu{display:flex; gap:12px; justify-content:center; margin:16px 0}
+  .btn{background:linear-gradient(180deg,#0b2430,#05212a); border:2px solid rgba(255,255,255,0.06); color:#e8f9fb; padding:12px 18px; border-radius:10px; cursor:pointer; font-weight:600}
+  .btn:hover{transform:translateY(-3px)}
+  .difficulty .btn{min-width:120px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); padding:18px; border-radius:12px; margin-top:16px}
+  .question{font-size:20px; margin-bottom:12px}
+  .options{display:grid; gap:10px}
+  .option{background:#071a24; padding:12px; border-radius:10px; cursor:pointer; border:2px solid transparent}
+  .option:hover{border-color:rgba(255,255,255,0.06)}
+  .option.correct{background:rgba(22,163,74,0.12); border-color:rgba(22,163,74,0.25)}
+  .option.wrong{background:rgba(239,68,68,0.08); border-color:rgba(239,68,68,0.2)}
+  .footer{display:flex; justify-content:space-between; align-items:center; margin-top:14px}
+  .small{font-size:13px; color:var(--muted)}
+  .score{font-weight:700}
+  .badge{background:var(--accent); color:#042028; padding:6px 10px; border-radius:999px; font-weight:700}
+  .center{display:flex; align-items:center; justify-content:center}
+  .final{ text-align:center }
+  .linkbtn{display:inline-block; margin-top:12px; padding:10px 14px; border-radius:10px; background:linear-gradient(180deg,#0ea5a4,#0596a5); color:#021e20; font-weight:700; text-decoration:none}
+  @media (max-width:600px){
+    .question{font-size:18px}
+    .btn{padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <h1>Akıllı Giysi Bilgi Oyunu</h1>
+    <p class="lead">Kolay, Orta, Zor seçeneklerinden birini seç, akıllı giysi projesi hakkında soruları cevapla. (Sorular sunumundan derlenmiştir.)</p>
+
+    <div id="screen-start">
+      <div class="menu difficulty">
+        <button class="btn" data-diff="kolay">Kolay</button>
+        <button class="btn" data-diff="orta">Orta</button>
+        <button class="btn" data-diff="zor">Zor</button>
+      </div>
+      <div class="card">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <div style="flex:1;">
+            <div class="small">Proje kaynak: Teknofest sunumu (sensör listesi, Thingspeak, AR-GE, yöntem vb.).</div>
+            <div class="small" style="color: #9bdbe8; margin-top:6px;">Sunumdan alınan konular oyun soru bankasına dahil edilmiştir. :contentReference[oaicite:1]{index=1}</div>
+          </div>
+          <div class="center" style="width:170px">
+            <button class="btn" id="btn-instructions">Talimatlar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-quiz" style="display:none">
+      <div class="card">
+        <div class="question" id="questionText">Soru metni</div>
+        <div class="options" id="optionsList"></div>
+        <div class="footer">
+          <div class="small">Soru <span id="qnum">1</span>/<span id="qtotal">5</span></div>
+          <div>
+            <span class="small">Puan: </span><span class="badge" id="score">0</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-top:12px">
+        <button class="btn" id="btn-prev" style="visibility:hidden">Geri</button>
+        <button class="btn" id="btn-next" style="display:none">Sonraki</button>
+      </div>
+    </div>
+
+    <div id="screen-final" style="display:none" class="card final">
+      <h2>Oyun Bitti!</h2>
+      <p class="small">Toplam Puanın:</p>
+      <div style="font-size:36px; font-weight:800; margin:8px 0" id="final-score">0</div>
+      <div class="small">Paylaşmak için sayfayı yükleyip QR oluşturabilirsin.</div>
+      <div style="margin-top:12px">
+        <a id="restart" class="linkbtn" href="#">Tekrar Oyna</a>
+      </div>
+    </div>
+
+    <!-- Talimat modal (basit) -->
+    <div id="modal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.7); align-items:center; justify-content:center;">
+      <div style="background:#061826; padding:18px; border-radius:12px; max-width:520px; width:92%; color:#dff6fb;">
+        <h3 style="margin-top:0">Oyunun Kuralları</h3>
+        <ul style="line-height:1.6; color:var(--muted)">
+          <li>Her bölümde 5 soru çıkacak.</li>
+          <li>Doğru cevap +10 puan, yanlış cevap 0 puan.</li>
+          <li>Soruyu seçtikten sonra doğru/yanlışı göreceksin, sonra 'Sonraki' ile ilerle.</li>
+          <li>Oyunu internet olmadan da çalışacak şekilde tasarladım — QR için dosyayı host etmen yeterli.</li>
+        </ul>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px">
+          <button class="btn" id="modal-close">Kapat</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+/* Soru bankası — sunumdan (sensörler, ThingSpeak, AR-GE, yöntem) derlenmiştir. */
+const BANK = {
+  kolay:[
+    {q:"EMG sensörü neyi ölçer?", opts:["Nabız","Kas kasılması","Vücut sıcaklığı","Oksijen doygunluğu"], a:1},
+    {q:"Pulse Sensor hangi veriyi sağlar?", opts:["SpO₂","Nabız","Sıcaklık","Esneklik"], a:1},
+    {q:"MLX90614 sensörü neyi ölçer?", opts:["Temassız vücut sıcaklığı","Kas aktivitesi","Elektriksel direnç","Konum"], a:0},
+    {q:"Flex sensörü hangi fiziksel değişimi algılar?", opts:["Basınç","Bükülme/esneklik","Sıcaklık","Işık"], a:1},
+    {q:"Akıllı giysi projesinin temel amacı nedir?", opts:["Eğlence amaçlı giyilebilir sanat","Çoklu biyometrik veriyi izleyip sağlık risklerini erken tespit etmek","Yalnızca adım saymak","Sadece moda göstergesi"], a:1}
+  ],
+  orta:[
+    {q:"AD8232 modülü hangi ölçümü sağlar?", opts:["Temassız sıcaklık","EKG/kalp ritmi","Kas kasılması","Oksijen seviyesi"], a:1},
+    {q:"MAX30102 / GY-MAX30100 modülleri hangi veriyi ölçer?", opts:["Esneklik","SpO₂ ve nabız","Temassız sıcaklık","EMG"], a:1},
+    {q:"Thingspeak platformu projenizde ne için kullanılıyor?", opts:["Donanım üretimi","Veri toplama, görselleştirme ve analiz için IoT platformu","Giysiyi dikmek","Pil tasarımı"], a:1},
+    {q:"Projenin mikrodenetleyicisi olarak örnek verilen model hangisidir?", opts:["Arduino Nano 328 (sadece öneri)","ESP32 (Wi-Fi özellikli)","Raspberry Pi Zero (önerilmiyor)","PIC16F"], a:1},
+    {q:"Sunumda veri analizinde hangi yazılım/araçtan bahsedilmiştir?", opts:["MATLAB / ThingSpeak entegrasyonu","Excel macros","Only Photoshop","AutoCAD"], a:0}
+  ],
+  zor:[
+    {q:"AR-GE sürecinde ilk adım sunumda ne olarak verilmiş?", opts:["Prototip satışı","Literatür taraması ve ihtiyaç analizi","Ticari anlaşma","Final sunumu hazırlama"], a:1},
+    {q:"Sistemde anomali tespiti yapılıp kritik durumda hangi aksiyon alınır?", opts:["Kullanıcıya görsel/işitsel uyarı ve gerekirse acil yardım çağrısı","Sadece veriyi kaydetmek","Sistemi kapatmak","Veriyi silmek"], a:0},
+    {q:"Sunumda geçen 'modüler tasarım' avantajı nedir?", opts:["Farklı ihtiyaçlara göre kolay uyarlanabilmesi","Daha ağır olması","Sadece tek amaçlı çalışması","Pil ömrünü kısaltması"], a:0},
+    {q:"Projede veri akışı için genelde hangi iletişim şekli kullanılır (sunuma göre)?", opts:["Kablolu RS232","Kablosuz Wi-Fi üzerinden IoT platformu (Thingspeak)","Sadece Bluetooth Classic","SD kart elle çıkarma"], a:1},
+    {q:"Projedeki 8x8 LED matrisin amacı nedir?", opts:["Görsel bildirim ve uyarılar göstermek","Pil ölçümü","Sıcaklık sensörü olarak çalışmak","Veri analiz etmek"], a:0}
+  ]
+};
+
+let current = {diff:null, qIndex:0, score:0, total:5};
+const app = document.getElementById('app');
+const screenStart = document.getElementById('screen-start');
+const screenQuiz = document.getElementById('screen-quiz');
+const screenFinal = document.getElementById('screen-final');
+const qText = document.getElementById('questionText');
+const optionsList = document.getElementById('optionsList');
+const qnum = document.getElementById('qnum');
+const qtotal = document.getElementById('qtotal');
+const scoreEl = document.getElementById('score');
+const finalScore = document.getElementById('final-score');
+const btnNext = document.getElementById('btn-next');
+const btnPrev = document.getElementById('btn-prev');
+
+document.querySelectorAll('[data-diff]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    startQuiz(b.dataset.diff);
+  });
+});
+
+document.getElementById('btn-instructions').addEventListener('click', ()=>{
+  showModal();
+});
+document.getElementById('modal-close').addEventListener('click', ()=>{hideModal();});
+document.getElementById('restart').addEventListener('click', (e)=>{
+  e.preventDefault();
+  resetToStart();
+});
+
+function startQuiz(diff){
+  current.diff = diff;
+  current.qIndex = 0;
+  current.score = 0;
+  current.total = BANK[diff].length;
+  qtotal.textContent = current.total;
+  scoreEl.textContent = current.score;
+  screenStart.style.display = 'none';
+  screenFinal.style.display = 'none';
+  screenQuiz.style.display = 'block';
+  renderQuestion();
+}
+
+function renderQuestion(){
+  const bank = BANK[current.diff];
+  const item = bank[current.qIndex];
+  qText.textContent = item.q;
+  optionsList.innerHTML = '';
+  item.opts.forEach((opt,i)=>{
+    const div = document.createElement('div');
+    div.className='option';
+    div.textContent = opt;
+    div.addEventListener('click', ()=> selectOption(div, i));
+    optionsList.appendChild(div);
+  });
+  qnum.textContent = current.qIndex+1;
+  btnNext.style.display = 'none';
+  btnPrev.style.visibility = (current.qIndex>0)?'visible':'hidden';
+}
+
+function selectOption(div, idx){
+  // prevent double answers
+  if(document.querySelector('.option.lock')) return;
+  const item = BANK[current.diff][current.qIndex];
+  document.querySelectorAll('.option').forEach(o=>o.classList.add('lock'));
+  if(idx === item.a){
+    div.classList.add('correct');
+    current.score += 10;
+    scoreEl.textContent = current.score;
+  } else {
+    div.classList.add('wrong');
+    // highlight correct
+    const all = Array.from(document.querySelectorAll('.option'));
+    all[item.a].classList.add('correct');
+  }
+  btnNext.style.display = 'inline-block';
+}
+
+btnNext.addEventListener('click', ()=>{
+  current.qIndex++;
+  if(current.qIndex >= current.total){
+    finishQuiz();
+  } else {
+    renderQuestion();
+  }
+});
+
+btnPrev.addEventListener('click', ()=>{
+  if(current.qIndex>0){
+    current.qIndex--;
+    renderQuestion();
+  }
+});
+
+function finishQuiz(){
+  screenQuiz.style.display = 'none';
+  screenFinal.style.display = 'block';
+  finalScore.textContent = current.score;
+}
+
+/* modal simple */
+function showModal(){ document.getElementById('modal').style.display='flex'; }
+function hideModal(){ document.getElementById('modal').style.display='none'; }
+function resetToStart(){ screenFinal.style.display='none'; screenQuiz.style.display='none'; screenStart.style.display='block'; }
+</script>
+</body>
+</html>
